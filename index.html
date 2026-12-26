@@ -374,8 +374,8 @@ $('ton').onclick = () => {
 
 // ---------- Nutzermeldungen (Supabase) ----------
 // HIER deine zwei Werte zwischen die Anführungszeichen einfügen:
-const SUPABASE_URL = '';
-const SUPABASE_KEY = ''; // nur der "publishable" Schlüssel, niemals der "secret"!
+const SUPABASE_URL = 'https://zvwpksxerngmuomkpnql.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_EQigx6OCw2K124KtfzVFkQ_uxAocsVS'; // nur der "publishable" Schlüssel, niemals der "secret"!
 
 const ARTEN = { stau: ['🚗', 'Stau'], unfall: ['💥', 'Unfall'], gefahr: ['⚠️', 'Gefahr'], baustelle: ['🚧', 'Baustelle'], sperrung: ['⛔', 'Sperrung'] };
 const db = SUPABASE_URL && SUPABASE_KEY && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
