@@ -1,60 +1,127 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Navi">
+<meta name="theme-color" content="#00508c">
 <title>Navi</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-  :root { color-scheme: light dark; --bg:#eef3f1; --text:#10261f; --schild:#00508c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1a17; --text:#e6f0ec; } }
   * { box-sizing: border-box; }
-  body {
-    margin:0; min-height:100vh; background:var(--bg); color:var(--text);
-    font:18px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
-    display:flex; align-items:center; justify-content:center;
-    padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
-  }
-  main { width:100%; max-width:420px; }
-  .schild { background:var(--schild); color:#fff; border:3px solid #fff; outline:3px solid var(--schild);
-    border-radius:14px; padding:20px 24px; }
-  h1 { margin:0; font-size:40px; }
-  .schild p { margin:4px 0 0; }
-  button { width:100%; margin-top:28px; padding:16px; border:0; border-radius:12px;
-    background:var(--schild); color:#fff; font:600 18px -apple-system, sans-serif; }
-  #status { min-height:3em; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; color: #14212b; }
+  #karte { position: fixed; inset: 0; }
+  #suche { position: fixed; z-index: 2; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; max-width: 420px; }
+  #feld { width: 100%; font-size: 17px; padding: 14px 16px; color: #fff; background: #00508c; border: 2px solid #fff; border-radius: 10px; box-shadow: 0 3px 12px #0004; }
+  #feld::placeholder { color: #d5e6f5; }
+  #feld:focus { outline: 3px solid #ffc800; }
+  #liste { list-style: none; margin: 6px 0 0; padding: 0; background: #fff; border-radius: 10px; overflow: auto; max-height: 45vh; box-shadow: 0 3px 12px #0003; }
+  #liste button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid #e3e8ec; padding: 11px 16px; }
+  #liste small, #liste p { color: #5b6b78; }
+  #liste small { display: block; }
+  #liste p { margin: 0; padding: 12px 16px; }
+  .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
+  .maplibregl-ctrl-group button { width: 44px; height: 44px; }
 </style>
 </head>
 <body>
-<main>
-  <div class="schild">
-    <h1>Navi</h1>
-    <p>Phase 0: Die Testseite ist online.</p>
-  </div>
-  <button id="test">Standort testen</button>
-  <p id="status" role="status">Tippe auf den Knopf und erlaube den Zugriff.</p>
-</main>
+<div id="karte"></div>
+<div id="suche">
+  <input id="feld" type="search" placeholder="Wohin? Adresse oder Ort" autocomplete="off" aria-label="Adresse oder Ort suchen">
+  <ul id="liste" hidden></ul>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
-  const status = document.getElementById('status');
-  document.getElementById('test').addEventListener('click', () => {
-    if (!navigator.geolocation) {
-      status.textContent = 'Dieser Browser kann keinen Standort abfragen.';
-      return;
-    }
-    status.textContent = 'Standort wird gesucht …';
-    navigator.geolocation.getCurrentPosition(
-      p => {
-        status.textContent = 'Standort gefunden, auf etwa ' + Math.round(p.coords.accuracy) + ' Meter genau.';
-      },
-      e => {
-        status.textContent = e.code === 1
-          ? 'Zugriff abgelehnt. Erlaube den Standort in den Einstellungen und lade die Seite neu.'
-          : 'Standort nicht gefunden. Versuche es noch einmal.';
-      },
-      { enableHighAccuracy: true, timeout: 15000 }
-    );
-  });
+const karte = new maplibregl.Map({
+  container: 'karte',
+  style: 'https://tiles.openfreemap.org/styles/liberty',
+  center: [10.45, 51.16], // Mitte Deutschlands
+  zoom: 5.3
+});
+
+// Eigener Standort (Knopf unten rechts)
+const standort = new maplibregl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true,
+  showUserHeading: true
+});
+karte.addControl(standort, 'bottom-right');
+let meinOrt = null;
+standort.on('geolocate', p => meinOrt = [p.coords.longitude, p.coords.latitude]);
+standort.on('error', e => alert(e.code === 1
+  ? 'Der Standortzugriff ist blockiert. Bitte erlaube ihn in den Einstellungen und lade die Seite neu.'
+  : 'Der Standort konnte nicht ermittelt werden. Bitte versuche es erneut.'));
+
+// Adresssuche mit Photon
+const feld = document.getElementById('feld');
+const liste = document.getElementById('liste');
+let timer, anfrage, nadel;
+
+function hinweis(text) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  liste.replaceChildren(p);
+  liste.hidden = false;
+}
+
+async function suchen(text) {
+  anfrage = new AbortController();
+  const mitte = meinOrt || karte.getCenter().toArray();
+  const url = 'https://photon.komoot.io/api/?limit=6&lang=de&q=' + encodeURIComponent(text)
+    + '&lon=' + mitte[0].toFixed(2) + '&lat=' + mitte[1].toFixed(2)
+    + '&bbox=5.8,47.2,15.1,55.1'; // nur Deutschland (Rechteck)
+  try {
+    const antwort = await fetch(url, { signal: anfrage.signal });
+    if (!antwort.ok) throw new Error(antwort.status);
+    zeigen((await antwort.json()).features);
+  } catch (f) {
+    if (f.name !== 'AbortError') hinweis('Die Suche ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal.');
+  }
+}
+
+function zeigen(treffer) {
+  if (!treffer.length) return hinweis('Nichts gefunden. Prüfe die Schreibweise oder ergänze den Ort.');
+  liste.replaceChildren(...treffer.map(t => {
+    const d = t.properties;
+    const strasse = [d.street, d.housenumber].filter(Boolean).join(' ');
+    const titel = d.name || strasse || d.city || 'Ort';
+    const zusatz = [d.name ? strasse : '', [d.postcode, d.city].filter(Boolean).join(' '), d.state]
+      .filter(x => x && x !== titel).join(', ');
+    const li = document.createElement('li');
+    const knopf = document.createElement('button');
+    const klein = document.createElement('small');
+    klein.textContent = zusatz;
+    knopf.append(titel, klein);
+    knopf.onclick = () => waehlen(t.geometry.coordinates, titel);
+    li.append(knopf);
+    return li;
+  }));
+  liste.hidden = false;
+}
+
+function waehlen(ziel, titel) {
+  feld.value = titel;
+  feld.blur();
+  liste.hidden = true;
+  if (nadel) nadel.remove();
+  nadel = new maplibregl.Marker({ color: '#d62828' }).setLngLat(ziel).addTo(karte);
+  karte.flyTo({ center: ziel, zoom: 15 });
+}
+
+// Erst suchen, wenn kurz nicht getippt wird (schont den kostenlosen Dienst)
+feld.addEventListener('input', () => {
+  clearTimeout(timer);
+  if (anfrage) anfrage.abort();
+  const text = feld.value.trim();
+  if (text.length < 3) {
+    liste.hidden = true;
+    if (!text && nadel) nadel.remove();
+    return;
+  }
+  timer = setTimeout(() => suchen(text), 500);
+});
+karte.on('click', () => { liste.hidden = true; feld.blur(); });
 </script>
 </body>
 </html>
