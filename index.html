@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Navi">
+<title>Navi</title>
+<style>
+  :root { color-scheme: light dark; --bg:#eef3f1; --text:#10261f; --schild:#00508c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1a17; --text:#e6f0ec; } }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+    font:18px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  }
+  main { width:100%; max-width:420px; }
+  .schild { background:var(--schild); color:#fff; border:3px solid #fff; outline:3px solid var(--schild);
+    border-radius:14px; padding:20px 24px; }
+  h1 { margin:0; font-size:40px; }
+  .schild p { margin:4px 0 0; }
+  button { width:100%; margin-top:28px; padding:16px; border:0; border-radius:12px;
+    background:var(--schild); color:#fff; font:600 18px -apple-system, sans-serif; }
+  #status { min-height:3em; }
+</style>
+</head>
+<body>
+<main>
+  <div class="schild">
+    <h1>Navi</h1>
+    <p>Phase 0: Die Testseite ist online.</p>
+  </div>
+  <button id="test">Standort testen</button>
+  <p id="status" role="status">Tippe auf den Knopf und erlaube den Zugriff.</p>
+</main>
+<script>
+  const status = document.getElementById('status');
+  document.getElementById('test').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      status.textContent = 'Dieser Browser kann keinen Standort abfragen.';
+      return;
+    }
+    status.textContent = 'Standort wird gesucht …';
+    navigator.geolocation.getCurrentPosition(
+      p => {
+        status.textContent = 'Standort gefunden, auf etwa ' + Math.round(p.coords.accuracy) + ' Meter genau.';
+      },
+      e => {
+        status.textContent = e.code === 1
+          ? 'Zugriff abgelehnt. Erlaube den Standort in den Einstellungen und lade die Seite neu.'
+          : 'Standort nicht gefunden. Versuche es noch einmal.';
+      },
+      { enableHighAccuracy: true, timeout: 15000 }
+    );
+  });
+</script>
+</body>
+</html>
