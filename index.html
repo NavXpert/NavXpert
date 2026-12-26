@@ -32,6 +32,13 @@
   #tafel button.an { background: #00508c; border-color: #00508c; color: #fff; }
   #routen button { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
   #info { margin: 0 0 8px; }
+  #melden { position: fixed; z-index: 1; left: 10px; bottom: calc(40px + env(safe-area-inset-bottom)); font: inherit; font-size: 18px; font-weight: 600; padding: 14px 20px; background: #ffc800; color: #14212b; border: 2px solid #fff; border-radius: 30px; box-shadow: 0 3px 12px #0004; }
+  #wahlbox { position: fixed; z-index: 4; left: 10px; right: 10px; max-width: 420px; bottom: calc(10px + env(safe-area-inset-bottom)); background: #fff; padding: 12px; border-radius: 12px; box-shadow: 0 3px 16px #0006; }
+  #wahlbox button, .stimme { font: inherit; font-size: 17px; padding: 14px; margin: 0 6px 6px 0; border: 1px solid #c5d0d8; border-radius: 8px; background: #fff; color: #14212b; }
+  #wahlbox button { display: block; width: 100%; }
+  .schild { font-size: 24px; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid #d62828; background: #fff; }
+  .schild.offen { border: 3px dashed #7a8894; }
+  #kurz { position: fixed; z-index: 5; top: 40%; left: 30px; right: 30px; max-width: 380px; background: #14212b; color: #fff; padding: 14px; border-radius: 10px; text-align: center; }
 </style>
 </head>
 <body>
@@ -41,6 +48,9 @@
   <ul id="liste" hidden></ul>
 </div>
 <div id="ansage" hidden></div>
+<button id="melden" hidden>⚠️ Melden</button>
+<div id="wahlbox" hidden></div>
+<div id="kurz" role="status" hidden></div>
 <div id="tafel" hidden>
   <div id="planung">
     <div class="reihe" id="arten"><button data-art="auto" class="an">Auto</button><button data-art="bicycle">Rad</button><button data-art="pedestrian">Zu Fuß</button></div>
@@ -50,11 +60,12 @@
   </div>
   <div id="fahrt" hidden>
     <p id="rest" style="margin:0 0 8px;font-size:19px"></p>
-    <div class="reihe"><button id="ton">Ton an</button><button id="ende">Beenden</button></div>
+    <div class="reihe"><button id="melden2">⚠️ Melden</button><button id="ton">Ton an</button><button id="ende">Beenden</button></div>
   </div>
   <small>Route: Valhalla (FOSSGIS), Daten © OpenStreetMap</small>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const karte = new maplibregl.Map({
   container: 'karte',
@@ -195,6 +206,7 @@ async function planen() {
   const nr = ++auftrag;
   routen = []; zeichnen();
   $('tafel').hidden = false;
+  $('melden').hidden = true;
   $('routen').replaceChildren();
   $('los').disabled = true;
   $('info').textContent = 'Route wird berechnet …';
@@ -268,6 +280,7 @@ function starten() {
 function folgen(p) {
   const ort = [p.coords.longitude, p.coords.latitude], r = routen[0];
   meinOrt = ort;
+  warnen(ort);
   if (!punkt) {
     const el = document.createElement('div');
     el.style.cssText = 'width:22px;height:22px;border-radius:50%;background:#0a6fd1;border:4px solid #fff;box-shadow:0 0 6px #0008';
@@ -340,6 +353,7 @@ function schliessen() {
   $('tafel').hidden = $('ansage').hidden = $('fahrt').hidden = true;
   $('planung').hidden = $('suche').hidden = false;
   feld.value = '';
+  $('melden').hidden = !db;
   karte.easeTo({ bearing: 0, pitch: 0 });
 }
 
@@ -357,6 +371,127 @@ $('ton').onclick = () => {
   $('ton').textContent = stumm ? 'Ton aus' : 'Ton an';
   if (stumm && window.speechSynthesis) speechSynthesis.cancel();
 };
+
+// ---------- Nutzermeldungen (Supabase) ----------
+// HIER deine zwei Werte zwischen die Anführungszeichen einfügen:
+const SUPABASE_URL = '';
+const SUPABASE_KEY = ''; // nur der "publishable" Schlüssel, niemals der "secret"!
+
+const ARTEN = { stau: ['🚗', 'Stau'], unfall: ['💥', 'Unfall'], gefahr: ['⚠️', 'Gefahr'], baustelle: ['🚧', 'Baustelle'], sperrung: ['⛔', 'Sperrung'] };
+const db = SUPABASE_URL && SUPABASE_KEY && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+let meldungen = [], schilder = [], geladen = 0, kurzTimer;
+const gewarnt = new Set();
+
+function kurz(text) {
+  $('kurz').textContent = text;
+  $('kurz').hidden = false;
+  clearTimeout(kurzTimer);
+  kurzTimer = setTimeout(() => $('kurz').hidden = true, 3500);
+}
+
+async function laden(sofort) {
+  if (!db || document.hidden || (!sofort && Date.now() - geladen < 15000)) return;
+  geladen = Date.now();
+  const m = meinOrt || karte.getCenter().toArray();
+  const { data, error } = await db.rpc('meldungen_laden', { p_lat: m[1], p_lon: m[0] });
+  if (error) return;
+  meldungen = data;
+  schilder.forEach(s => s.remove());
+  schilder = data.map(d => {
+    const el = document.createElement('button');
+    el.className = d.sicher ? 'schild' : 'schild offen';
+    el.textContent = ARTEN[d.art][0];
+    el.setAttribute('aria-label', ARTEN[d.art][1]);
+    el.onclick = e => { e.stopPropagation(); details(d); };
+    return new maplibregl.Marker({ element: el }).setLngLat([d.lon, d.lat]).addTo(karte);
+  });
+}
+
+function knopf(text, tun) {
+  const k = document.createElement('button');
+  k.textContent = text;
+  k.onclick = () => { $('wahlbox').hidden = true; if (tun) tun(); };
+  return k;
+}
+
+function kasten(titel, knoepfe) {
+  const p = document.createElement('p');
+  p.textContent = titel;
+  $('wahlbox').replaceChildren(p, ...knoepfe, knopf('Abbrechen'));
+  $('wahlbox').hidden = false;
+}
+
+function details(d) {
+  const titel = ARTEN[d.art][1] + ' (' + (d.sicher ? 'bestätigt' : 'unbestätigt') + '), gemeldet vor ' + dauer(d.minuten * 60)
+    + '. Ja: ' + d.ja + ', Nein: ' + d.nein;
+  kasten(titel, d.eigene ? [] : [
+    knopf('👍 Ist noch da', () => senden('abstimmen', { p_id: d.id, p_ja: true })),
+    knopf('👎 Nicht mehr da', () => senden('abstimmen', { p_id: d.id, p_ja: false }))
+  ]);
+}
+
+// Anonym anmelden erst, wenn man wirklich etwas meldet oder bewertet
+async function senden(funktion, werte) {
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) {
+      const { error } = await db.auth.signInAnonymously();
+      if (error) throw error;
+    }
+    const { data, error } = await db.rpc(funktion, werte);
+    if (error) throw error;
+    kurz(data);
+    laden(true);
+  } catch (f) {
+    kurz('Nicht gespeichert: ' + f.message);
+  }
+}
+
+async function neueMeldung() {
+  let ort;
+  try { ort = await position(); } // Ort beim Antippen merken, nicht erst bei der Auswahl
+  catch (f) { return kurz('Ohne Standort kann nichts gemeldet werden.'); }
+  kasten('Was ist hier? Dein Standort wird mit der Meldung öffentlich gespeichert. Während der Fahrt nur durch Beifahrer bedienen.',
+    Object.entries(ARTEN).map(([art, [bild, name]]) =>
+      knopf(bild + ' ' + name, () => senden('melden', { p_art: art, p_lat: ort[1], p_lon: ort[0] }))));
+}
+
+// Meter entlang der Route bis zu einem Punkt (null, wenn er nicht auf der Route liegt)
+function aufRoute(o) {
+  const r = routen[0], kx = 111320 * Math.cos(o[1] * Math.PI / 180), ky = 110540;
+  let beste = 40, wo = null;
+  for (let i = 1; i < r.linie.length; i++) {
+    const a = r.linie[i - 1], b = r.linie[i];
+    const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, px = (o[0] - a[0]) * kx, py = (o[1] - a[1]) * ky;
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(px - t * dx, py - t * dy);
+    if (d < beste) { beste = d; wo = r.weg[i - 1] + t * (r.weg[i] - r.weg[i - 1]); }
+  }
+  return wo;
+}
+
+function warnen(ort) {
+  laden();
+  const ich = aufRoute(ort);
+  if (ich === null) return;
+  for (const d of meldungen) {
+    if (gewarnt.has(d.id) || meter(ort, [d.lon, d.lat]) > 600) continue;
+    const wo = aufRoute([d.lon, d.lat]);
+    if (wo === null || wo <= ich) continue;
+    gewarnt.add(d.id);
+    const text = 'Achtung, ' + ARTEN[d.art][1] + ' voraus' + (d.sicher ? '.' : ', noch unbestätigt.');
+    kurz(text);
+    sprechen(text);
+  }
+}
+
+if (db) {
+  $('melden').hidden = false;
+  $('melden').onclick = $('melden2').onclick = neueMeldung;
+  karte.on('moveend', () => laden());
+  setInterval(() => laden(), 30000);
+  laden(true);
+} else $('melden2').hidden = true;
 </script>
 </body>
 </html>
