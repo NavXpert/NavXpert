@@ -23,6 +23,15 @@
   #liste p { margin: 0; padding: 12px 16px; }
   .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
   .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+  [hidden] { display: none !important; }
+  #tafel, #ansage { position: fixed; z-index: 3; left: 10px; right: 10px; max-width: 420px; border-radius: 12px; box-shadow: 0 3px 12px #0004; }
+  #tafel { bottom: calc(10px + env(safe-area-inset-bottom)); background: #fff; padding: 12px; max-height: 45vh; overflow: auto; }
+  #ansage { top: calc(10px + env(safe-area-inset-top)); background: #00508c; color: #fff; padding: 14px 16px; font-size: 21px; font-weight: 600; }
+  .reihe { display: flex; gap: 8px; margin-bottom: 8px; }
+  #tafel button { flex: 1; font: inherit; font-size: 16px; padding: 11px; border: 1px solid #c5d0d8; border-radius: 8px; background: #fff; color: #14212b; }
+  #tafel button.an { background: #00508c; border-color: #00508c; color: #fff; }
+  #routen button { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
+  #info { margin: 0 0 8px; }
 </style>
 </head>
 <body>
@@ -30,6 +39,20 @@
 <div id="suche">
   <input id="feld" type="search" placeholder="Wohin? Adresse oder Ort" autocomplete="off" aria-label="Adresse oder Ort suchen">
   <ul id="liste" hidden></ul>
+</div>
+<div id="ansage" hidden></div>
+<div id="tafel" hidden>
+  <div id="planung">
+    <div class="reihe" id="arten"><button data-art="auto" class="an">Auto</button><button data-art="bicycle">Rad</button><button data-art="pedestrian">Zu Fuß</button></div>
+    <p id="info"></p>
+    <div id="routen"></div>
+    <div class="reihe"><button id="los" class="an">Start</button><button id="zu">Schließen</button></div>
+  </div>
+  <div id="fahrt" hidden>
+    <p id="rest" style="margin:0 0 8px;font-size:19px"></p>
+    <div class="reihe"><button id="ton">Ton an</button><button id="ende">Beenden</button></div>
+  </div>
+  <small>Route: Valhalla (FOSSGIS), Daten © OpenStreetMap</small>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -107,6 +130,8 @@ function waehlen(ziel, titel) {
   if (nadel) nadel.remove();
   nadel = new maplibregl.Marker({ color: '#d62828' }).setLngLat(ziel).addTo(karte);
   karte.flyTo({ center: ziel, zoom: 15 });
+  zielOrt = ziel;
+  planen();
 }
 
 // Erst suchen, wenn kurz nicht getippt wird (schont den kostenlosen Dienst)
@@ -116,12 +141,222 @@ feld.addEventListener('input', () => {
   const text = feld.value.trim();
   if (text.length < 3) {
     liste.hidden = true;
-    if (!text && nadel) nadel.remove();
+    if (!text) schliessen();
     return;
   }
   timer = setTimeout(() => suchen(text), 500);
 });
 karte.on('click', () => { liste.hidden = true; feld.blur(); });
+
+// ---------- Route und Navigation ----------
+const $ = id => document.getElementById(id);
+let zielOrt, art = 'auto', routen = [], wahl = 0, letzteAnfrage = 0, auftrag = 0;
+let faehrt = false, waechter, punkt, abseits = 0, neuBerechnet = 0, laedt = false, stumm = false, sperre;
+const WARNEN = { auto: [500, 80], bicycle: [150, 35], pedestrian: [60, 15] }; // Meter: Vorwarnung, Ansage
+
+const meter = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * 110540);
+const strecke = m => m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+const dauer = s => { const min = Math.max(1, Math.round(s / 60)); return min < 60 ? min + ' Min.' : Math.floor(min / 60) + ' Std. ' + (min % 60) + ' Min.'; };
+
+function position() {
+  return new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(
+    p => ja([p.coords.longitude, p.coords.latitude]), nein, { enableHighAccuracy: true, timeout: 15000 }));
+}
+
+// Valhalla liefert die Linie verschlüsselt (Genauigkeit 6 Stellen)
+function entschluesseln(code) {
+  const punkte = []; let i = 0, lat = 0, lon = 0;
+  const zahl = () => { let r = 0, s = 0, b; do { b = code.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+  while (i < code.length) { lat += zahl(); lon += zahl(); punkte.push([lon / 1e6, lat / 1e6]); }
+  return punkte;
+}
+
+async function holen(start, alternativen) {
+  // Der Testserver erlaubt höchstens 1 Anfrage pro Sekunde
+  const zeit = Math.max(Date.now(), letzteAnfrage + 1100);
+  letzteAnfrage = zeit;
+  await new Promise(r => setTimeout(r, zeit - Date.now()));
+  const frage = {
+    locations: [{ lat: start[1], lon: start[0] }, { lat: zielOrt[1], lon: zielOrt[0] }],
+    costing: art, language: 'de-DE', units: 'kilometers', alternates: alternativen ? 2 : 0
+  };
+  const antwort = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(frage)));
+  if (!antwort.ok) throw new Error(antwort.status);
+  const daten = await antwort.json();
+  return [daten, ...(daten.alternates || [])].map(d => {
+    const leg = d.trip.legs[0], linie = entschluesseln(leg.shape), weg = [0];
+    for (let i = 1; i < linie.length; i++) weg.push(weg[i - 1] + meter(linie[i - 1], linie[i]));
+    return { linie, weg, zeit: d.trip.summary.time, laenge: d.trip.summary.length * 1000,
+      schritte: leg.maneuvers.map(m => ({ ...m, bei: weg[m.begin_shape_index] })) };
+  });
+}
+
+async function planen() {
+  const nr = ++auftrag;
+  routen = []; zeichnen();
+  $('tafel').hidden = false;
+  $('routen').replaceChildren();
+  $('los').disabled = true;
+  $('info').textContent = 'Route wird berechnet …';
+  let start;
+  try { start = meinOrt || await position(); }
+  catch (f) { if (nr === auftrag) $('info').textContent = 'Ohne Standort keine Route. Bitte erlaube den Standortzugriff und wähle das Ziel erneut.'; return; }
+  try {
+    const neu = await holen(start, true);
+    if (nr !== auftrag) return;
+    routen = neu; wahl = 0;
+    $('info').textContent = '';
+    $('los').disabled = false;
+    zeichnen(); auflisten();
+    const rahmen = new maplibregl.LngLatBounds();
+    routen.forEach(r => r.linie.forEach(p => rahmen.extend(p)));
+    karte.fitBounds(rahmen, { padding: { top: 90, left: 40, right: 40, bottom: innerHeight * 0.48 } });
+  } catch (f) {
+    if (nr === auftrag) $('info').textContent = 'Keine Route erhalten. Tippe bitte noch einmal auf Auto, Rad oder Zu Fuß.';
+  }
+}
+
+function auflisten() {
+  $('routen').replaceChildren(...routen.map((r, i) => {
+    const k = document.createElement('button');
+    k.textContent = (i ? 'Alternative ' + i : 'Empfohlen') + ': ' + dauer(r.zeit) + ', ' + strecke(r.laenge);
+    if (i === wahl) k.className = 'an';
+    k.onclick = () => { wahl = i; zeichnen(); auflisten(); };
+    return k;
+  }));
+}
+
+function zeichnen() {
+  const quelle = karte.getSource('routen');
+  const daten = { type: 'FeatureCollection', features: routen.map((r, i) => ({
+    type: 'Feature', properties: { an: i === wahl ? 1 : 0 }, geometry: { type: 'LineString', coordinates: r.linie }
+  })).sort((a, b) => a.properties.an - b.properties.an) };
+  if (quelle) return quelle.setData(daten);
+  if (!routen.length) return;
+  karte.addSource('routen', { type: 'geojson', data: daten });
+  karte.addLayer({ id: 'routen', type: 'line', source: 'routen',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-width': 7, 'line-color': ['case', ['==', ['get', 'an'], 1], '#0a6fd1', '#8a99a6'] } });
+}
+
+function sprechen(text) {
+  if (stumm || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const s = new SpeechSynthesisUtterance(text);
+  s.lang = 'de-DE';
+  speechSynthesis.speak(s);
+}
+
+async function wachHalten() {
+  try { sperre = await navigator.wakeLock.request('screen'); } catch (f) { /* nicht unterstützt */ }
+}
+document.addEventListener('visibilitychange', () => { if (faehrt && !document.hidden) wachHalten(); });
+
+function starten() {
+  faehrt = true; abseits = 0;
+  $('suche').hidden = $('planung').hidden = true;
+  $('fahrt').hidden = $('ansage').hidden = false;
+  $('ansage').textContent = 'Standort wird gesucht …';
+  const r = routen[wahl];
+  routen = [r]; wahl = 0; zeichnen();
+  sprechen('Navigation gestartet. ' + r.schritte[0].instruction); // iPhone braucht den ersten Ton direkt nach dem Tippen
+  wachHalten();
+  waechter = navigator.geolocation.watchPosition(folgen,
+    () => $('ansage').textContent = 'Kein GPS-Signal', { enableHighAccuracy: true, maximumAge: 1000 });
+}
+
+function folgen(p) {
+  const ort = [p.coords.longitude, p.coords.latitude], r = routen[0];
+  meinOrt = ort;
+  if (!punkt) {
+    const el = document.createElement('div');
+    el.style.cssText = 'width:22px;height:22px;border-radius:50%;background:#0a6fd1;border:4px solid #fff;box-shadow:0 0 6px #0008';
+    punkt = new maplibregl.Marker({ element: el });
+  }
+  punkt.setLngLat(ort).addTo(karte);
+
+  // Nächste Stelle auf der Route finden
+  let abstand = Infinity, gefahren = 0, richtung = karte.getBearing();
+  const kx = 111320 * Math.cos(ort[1] * Math.PI / 180), ky = 110540;
+  for (let i = 1; i < r.linie.length; i++) {
+    const a = r.linie[i - 1], b = r.linie[i];
+    const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, px = (ort[0] - a[0]) * kx, py = (ort[1] - a[1]) * ky;
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(px - t * dx, py - t * dy);
+    if (d < abstand) { abstand = d; gefahren = r.weg[i - 1] + t * (r.weg[i] - r.weg[i - 1]); richtung = Math.atan2(dx, dy) * 180 / Math.PI; }
+  }
+  karte.easeTo({ center: ort, zoom: art === 'auto' ? 16 : 17, bearing: richtung, pitch: 45, duration: 800 });
+
+  // Neuberechnung, wenn man mehrmals klar neben der Route ist
+  const genau = p.coords.accuracy;
+  if (genau < 100) abseits = abstand > Math.max(40, genau * 1.5) ? abseits + 1 : 0;
+  if (abseits >= 3) return neuBerechnen(ort);
+
+  const rest = Math.max(0, r.weg[r.weg.length - 1] - gefahren);
+  if (rest < 30 && abstand < 40) {
+    sprechen('Du hast dein Ziel erreicht.');
+    halt();
+    $('ansage').textContent = 'Ziel erreicht';
+    return;
+  }
+  $('rest').textContent = strecke(rest) + ' · ' + dauer(r.zeit * rest / (r.weg[r.weg.length - 1] || 1));
+
+  const s = r.schritte.find(m => m.bei > gefahren + 5) || r.schritte[r.schritte.length - 1];
+  const bis = Math.max(0, s.bei - gefahren), [frueh, jetzt] = WARNEN[art];
+  $('ansage').textContent = 'In ' + strecke(bis) + ': ' + s.instruction;
+  if (bis <= jetzt && !s.gesagt) {
+    s.gesagt = s.vorgewarnt = true;
+    sprechen(s.verbal_pre_transition_instruction || s.instruction);
+  } else if (bis <= frueh && !s.vorgewarnt) {
+    s.vorgewarnt = true;
+    sprechen('In ' + strecke(bis).replace(' km', ' Kilometern').replace(/ m$/, ' Metern') + ': ' + s.instruction);
+  }
+}
+
+async function neuBerechnen(ort) {
+  if (laedt || Date.now() - neuBerechnet < 10000) return;
+  laedt = true; neuBerechnet = Date.now();
+  const nr = auftrag;
+  $('ansage').textContent = 'Route wird neu berechnet …';
+  try {
+    const neu = await holen(ort, false);
+    if (faehrt && nr === auftrag) { routen = neu; abseits = 0; zeichnen(); sprechen('Neue Route.'); }
+  } catch (f) { /* nächster Versuch in 10 Sekunden */ }
+  laedt = false;
+}
+
+// Stoppt die Standortverfolgung, die Anzeige bleibt
+function halt() {
+  faehrt = false;
+  navigator.geolocation.clearWatch(waechter);
+  if (sperre) sperre.release().catch(() => {});
+}
+
+function schliessen() {
+  auftrag++; halt();
+  routen = []; zeichnen();
+  if (nadel) nadel.remove();
+  if (punkt) punkt.remove();
+  $('tafel').hidden = $('ansage').hidden = $('fahrt').hidden = true;
+  $('planung').hidden = $('suche').hidden = false;
+  feld.value = '';
+  karte.easeTo({ bearing: 0, pitch: 0 });
+}
+
+$('arten').onclick = e => {
+  const neu = e.target.dataset.art;
+  if (!neu) return;
+  art = neu;
+  for (const k of $('arten').children) k.className = k === e.target ? 'an' : '';
+  planen();
+};
+$('los').onclick = starten;
+$('zu').onclick = $('ende').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); schliessen(); };
+$('ton').onclick = () => {
+  stumm = !stumm;
+  $('ton').textContent = stumm ? 'Ton aus' : 'Ton an';
+  if (stumm && window.speechSynthesis) speechSynthesis.cancel();
+};
 </script>
 </body>
 </html>
