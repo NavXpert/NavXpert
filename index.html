@@ -53,6 +53,11 @@ summary{color:var(--leise);cursor:pointer;padding:4px 0}
 #nav div{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#nav button{flex:1;padding:9px}
 body.navi{padding-bottom:230px}
 .ich{width:20px;height:20px;border-radius:50%;background:#1677ff;border:4px solid #fff;box-shadow:0 0 0 8px #1677ff44}
+.chips{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0}header .chips label{margin:0}
+header summary{color:#cfe2e8;margin-bottom:6px}header select{width:100%}
+.knopf{margin:0 6px 8px 0}
+.zeile{display:flex;gap:6px;margin-bottom:6px}.zeile button:first-child{flex:1;text-align:left}
+.abfahrt{display:flex;gap:8px;align-items:center;background:var(--karte);border-radius:8px;padding:8px;margin-bottom:6px}.abfahrt div{flex:1}
 a{color:inherit}
 </style>
 </head>
@@ -65,10 +70,18 @@ a{color:inherit}
   <div class="vorschlaege" id="nachListe"></div>
   <div class="reihe"><select id="modus" aria-label="Zeitwahl"><option value="jetzt">Jetzt</option><option value="ab">Abfahrt um</option><option value="an">Ankunft um</option></select><input id="zeit" type="datetime-local" aria-label="Datum und Uhrzeit (deine Gerätezeit)" hidden></div>
   <label><input type="checkbox" id="rollstuhl"> Barrierearme Fußwege</label>
+  <details><summary>Verkehrsmittel und Umstiege</summary>
+    <div class="chips" id="mittel"></div>
+    <div class="reihe"><select id="umstiege" aria-label="Maximale Umstiege"><option value="">Beliebig viele Umstiege</option><option value="0">Nur direkt</option><option value="1">Höchstens 1 Umstieg</option><option value="2">Höchstens 2 Umstiege</option></select></div>
+    <div class="reihe"><select id="puffer" aria-label="Zusätzliche Umstiegszeit"><option value="0">Normale Umstiegszeit</option><option value="3">3 Min. mehr zum Umsteigen</option><option value="8">8 Min. mehr zum Umsteigen</option></select></div>
+  </details>
   <div><button id="suchen">Verbindung suchen</button></div>
 </header>
 <main>
   <p id="info" role="status">Gib Start und Ziel ein und tippe auf einen Vorschlag.</p>
+  <button id="tafelKnopf" class="knopf">🕒 Abfahrten am Start</button><button id="teilen" class="knopf">🔗 Verbindung teilen</button>
+  <div id="gemerkt"></div>
+  <div id="tafel"></div>
   <button id="frueher" hidden>Frühere Verbindungen</button>
   <div id="liste" style="margin:10px 0"></div>
   <button id="spaeter" hidden>Spätere Verbindungen</button>
@@ -128,6 +141,88 @@ $('modus').onchange=()=>{
   $('zeit').hidden=$('modus').value==='jetzt';
   if(!$('zeit').value)$('zeit').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
 };
+
+// ---------- Filter ----------
+const MITTEL={Bus:'BUS,COACH',Tram:'TRAM','U-Bahn':'SUBWAY','S-Bahn':'SUBURBAN',Regionalzug:'REGIONAL_RAIL',Fernzug:'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL',Fähre:'FERRY'};
+for(const [name,wert] of Object.entries(MITTEL)){
+  const l=el('label'),c=el('input');c.type='checkbox';c.checked=true;c.value=wert;l.append(c,name);$('mittel').append(l);
+}
+function optionen(werte){
+  const alle=[...$('mittel').querySelectorAll('input')],an=alle.filter(c=>c.checked);
+  if(an.length<alle.length)werte.transitModes=an.map(c=>c.value).join(',');
+  if($('umstiege').value)werte.maxTransfers=$('umstiege').value;
+  if($('puffer').value!=='0')werte.additionalTransferTime=$('puffer').value;
+  if($('rollstuhl').checked)werte.pedestrianProfile='WHEELCHAIR';
+  return werte;
+}
+
+// ---------- Gemerkte Verbindungen (nur auf diesem Gerät) ----------
+function lesen(){try{return JSON.parse(localStorage.getItem('navx-wege'))||[]}catch(f){return []}}
+function schreiben(w){try{localStorage.setItem('navx-wege',JSON.stringify(w))}catch(f){}gemerkt()}
+const gleich=(a,b)=>a.von.name===b.von.name&&a.nach.name===b.nach.name;
+function merken(){
+  const neuer={von:orte.von,nach:orte.nach},w=lesen(),alt=w.find(x=>gleich(x,neuer));
+  neuer.fest=!!alt?.fest;
+  const rest=[neuer,...w.filter(x=>!gleich(x,neuer))];
+  schreiben([...rest.filter(x=>x.fest),...rest.filter(x=>!x.fest).slice(0,5)]);
+}
+function uebernehmen(x){
+  setzen('nach',x.nach.name,x.nach.wert);
+  if(x.von.name!=='Mein Standort'){setzen('von',x.von.name,x.von.wert);return suchen()}
+  navigator.geolocation.getCurrentPosition(
+    p=>{setzen('von','Mein Standort',p.coords.latitude+','+p.coords.longitude);suchen()},
+    ()=>$('info').textContent='Standort nicht verfügbar. Bitte gib den Start ein.');
+}
+function gemerkt(){
+  const w=lesen().sort((a,b)=>b.fest-a.fest);
+  $('gemerkt').replaceChildren(...w.map(x=>{
+    const z=el('div','','zeile'),los=el('button',x.von.name+' → '+x.nach.name),stern=el('button',x.fest?'★':'☆'),weg=el('button','✕');
+    los.onclick=()=>uebernehmen(x);
+    stern.setAttribute('aria-label',x.fest?'Favorit entfernen':'Als Favorit merken');weg.setAttribute('aria-label','Löschen');
+    stern.onclick=()=>schreiben(lesen().map(y=>gleich(x,y)?{...y,fest:!y.fest}:y));
+    weg.onclick=()=>schreiben(lesen().filter(y=>!gleich(x,y)));
+    z.append(los,stern,weg);return z;
+  }));
+}
+
+// ---------- Abfahrtstafel ----------
+$('tafelKnopf').onclick=async()=>{
+  const o=orte.von;
+  if(!o||/^-?[\d.]+,-?[\d.]+$/.test(o.wert))return $('info').textContent='Wähle beim Start zuerst eine Haltestelle (🚏) aus den Vorschlägen.';
+  $('tafel').replaceChildren(el('p','Abfahrten werden geladen …'));
+  try{
+    const d=await holen('v6/stoptimes',{stopId:o.wert,n:20,language:'de'});
+    if(orte.von!==o)return;
+    const zu=el('button','Tafel schließen ('+o.name+')','knopf');zu.onclick=()=>$('tafel').replaceChildren();
+    $('tafel').replaceChildren(zu,...(d.stopTimes||[]).map(a=>{
+      const p=a.place,z=el('div','','abfahrt'),m=el('div',a.headsign||'');
+      m.append(el('small',p.track?'Gleis/Steig '+p.track:''));
+      z.append(schild(el('span',linienname(a),'linie'),a),m,zeit(p.departure,p.scheduledDeparture,p,{realTime:a.realTime,cancelled:a.cancelled||p.cancelled}));
+      return z;
+    }));
+    if(!d.stopTimes?.length)$('tafel').append(el('p','Keine Abfahrten gefunden.'));
+  }catch(f){$('tafel').replaceChildren(el('p','Abfahrten gerade nicht erreichbar.'))}
+};
+
+// ---------- Teilen ----------
+$('teilen').onclick=async()=>{
+  if(!orte.nach)return $('info').textContent='Wähle zuerst ein Ziel.';
+  const p=new URLSearchParams({n:orte.nach.wert,nn:orte.nach.name});
+  // Der eigene Standort wird bewusst nicht mitgeschickt
+  if(orte.von&&orte.von.name!=='Mein Standort'){p.set('v',orte.von.wert);p.set('vn',orte.von.name)}
+  const url=location.origin+location.pathname+'#'+p;
+  try{
+    if(navigator.share)await navigator.share({title:'NavXpert',url});
+    else{await navigator.clipboard.writeText(url);$('info').textContent='Link kopiert.'}
+  }catch(f){if(f.name!=='AbortError')$('info').textContent='Teilen hat nicht geklappt.'}
+};
+function ausLink(){
+  const p=new URLSearchParams(location.hash.slice(1));
+  if(!p.get('n'))return;
+  setzen('nach',p.get('nn')||'Ziel',p.get('n'));
+  if(p.get('v')){setzen('von',p.get('vn')||'Start',p.get('v'));suchen()}
+  else $('info').textContent='Ziel übernommen. Wähle noch deinen Start.';
+}
 
 // ---------- Darstellung ----------
 function uhr(t,ort){
@@ -247,7 +342,8 @@ async function suchen(seite){
   stoppen();
   const nr=++lauf,werte={fromPlace:orte.von.wert,toPlace:orte.nach.wert,detailedTransfers:true,language:'de'};
   if($('modus').value!=='jetzt'&&$('zeit').value){werte.time=new Date($('zeit').value).toISOString();werte.arriveBy=$('modus').value==='an'}
-  if($('rollstuhl').checked)werte.pedestrianProfile='WHEELCHAIR';
+  if(![...$('mittel').querySelectorAll('input')].some(c=>c.checked))return $('info').textContent='Wähle mindestens ein Verkehrsmittel.';
+  optionen(werte);merken();$('tafel').replaceChildren();
   if(seite)werte.pageCursor=seite;
   $('info').textContent='Verbindungen werden gesucht …';
   $('liste').replaceChildren();$('detail').hidden=$('karte').hidden=$('frueher').hidden=$('spaeter').hidden=true;
@@ -391,7 +487,7 @@ async function neu(grund,sofort){
   const von=drin?l.to:l.from;
   const werte={fromPlace:!drin&&hier?n.pos[1]+','+n.pos[0]:von.stopId||von.lat+','+von.lon,toPlace:n.ziel,detailedTransfers:true,language:'de'};
   if(drin)werte.time=l.endTime;
-  if($('rollstuhl').checked)werte.pedestrianProfile='WHEELCHAIR';
+  optionen(werte);
   try{
     const d=await holen('v5/plan',werte);
     if(nav!==n)return;
@@ -415,6 +511,7 @@ $('navTon').onclick=()=>{ton=!ton;$('navTon').textContent=ton?'🔊 Ton an':'�
 $('navEnde').onclick=()=>{stoppen();$('detail').hidden=true};
 $('frueher').onclick=()=>suchen(seiten.previousPageCursor);
 $('spaeter').onclick=()=>suchen(seiten.nextPageCursor);
+gemerkt();ausLink();
 </script>
 </body>
 </html>
