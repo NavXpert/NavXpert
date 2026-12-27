@@ -255,7 +255,7 @@ async function suchen(seite){
     const d=await holen('v5/plan',werte);
     if(nr!==lauf)return;
     const fahrten=[...(d.itineraries||[]),...(seite?[]:d.direct||[])].sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
-    benennen(fahrten,orte.von.name,orte.nach.name);
+    for(const f of fahrten)benennen(f.legs,orte.von.name,orte.nach.name);
     seiten=d;
     $('frueher').hidden=!d.previousPageCursor;$('spaeter').hidden=!d.nextPageCursor;
     $('info').textContent=fahrten.length?'Zeiten in Ortszeit, soweit bekannt. Angaben ohne Gewähr.':'Keine Verbindung gefunden. Probiere eine andere Zeit. Nicht jede Region hat Fahrplandaten.';
