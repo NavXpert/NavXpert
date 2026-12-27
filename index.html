@@ -59,6 +59,7 @@ header summary{color:#cfe2e8;margin-bottom:6px}header select{width:100%}
 .zeile{display:flex;gap:6px;margin-bottom:6px}.zeile button:first-child{flex:1;text-align:left}
 .abfahrt{display:flex;gap:8px;align-items:center;background:var(--karte);border-radius:8px;padding:8px;margin-bottom:6px}.abfahrt div{flex:1}
 a{color:inherit}
+.meldung{margin:4px 0}.meldung .zeile{flex-wrap:wrap;align-items:center}.meldung .zeile button{flex:0 0 auto;padding:6px 10px}
 </style>
 </head>
 <body>
@@ -92,6 +93,7 @@ a{color:inherit}
 <div id="nav" role="region" aria-label="Navigation" hidden><b id="ansage" aria-live="polite"></b><small id="naviInfo"></small>
 <div><button id="navWeiter">Weiter</button><button id="navNeu">Neu berechnen</button><button id="navMitte">Zentrieren</button><button id="navTon">🔊 Ton an</button><button id="navEnde">Beenden</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="meldungen.js"></script>
 <script>
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const API='https://api.transitous.org/api/', $=id=>document.getElementById(id);
@@ -197,7 +199,7 @@ $('tafelKnopf').onclick=async()=>{
     const d=await holen('v6/stoptimes',{stopId:o.wert,n:20,language:'de'});
     if(orte.von!==o)return;
     const zu=el('button','Tafel schließen ('+o.name+')','knopf');zu.onclick=()=>$('tafel').replaceChildren();
-    $('tafel').replaceChildren(zu,...(d.stopTimes||[]).map(a=>{
+    $('tafel').replaceChildren(zu,meldBlock(haltZiel({stopId:o.wert,parentId:d.stopTimes?.[0]?.place.parentId}),'Halt '+o.name),...(d.stopTimes||[]).map(a=>{
       const p=a.place,z=el('div','','abfahrt'),m=el('div',a.headsign||'');
       m.append(el('small',p.track?'Gleis/Steig '+p.track:''));
       z.append(schild(el('span',linienname(a),'linie'),a),m,zeit(p.departure,p.scheduledDeparture,p,{realTime:a.realTime,cancelled:a.cancelled||p.cancelled}));
@@ -292,13 +294,14 @@ function detail(f,ruhig){
   const teile=[];
   for(const l of f.legs){
     const inhalt=[el('b',ortsname(l.from)),gleis(l.from)];
+    if(l.mode!=='WALK')inhalt.push(meldBlock(haltZiel(l.from),'Halt'));
     if(l.mode==='WALK'){
       inhalt.push(el('div','🚶 '+dauer(l.duration)+' zu Fuß'+(l.distance?', '+Math.round(l.distance)+' m':'')));
       const wege=(l.steps||[]).filter(s=>s.distance>=5).map(s=>(RICHTUNG[s.relativeDirection]||'Weiter')+(s.streetName?' auf '+s.streetName:'')+', '+Math.round(s.distance)+' m');
       if(wege.length)inhalt.push(aufklappen('Weg anzeigen',wege));
     }else{
       const z=el('div');z.append(schild(el('span',bild(l)+' '+linienname(l),'linie'),l),l.headsign?'Richtung '+l.headsign:'');
-      inhalt.push(z);
+      inhalt.push(z,meldBlock(linienZiel(l),'Linie '+linienname(l)));
       if(l.cancelled)inhalt.push(el('div','✕ Diese Fahrt fällt aus.','banner'));
       if(!l.realTime)inhalt.push(el('small','Nur Fahrplan, keine Echtzeitdaten'));
       for(const a of l.alerts||[])inhalt.push(el('div','⚠️ '+a.headerText,'spaet'));
