@@ -4,496 +4,242 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Navi">
-<meta name="theme-color" content="#00508c">
-<title>Navi</title>
+<meta name="apple-mobile-web-app-title" content="NavXpert">
+<meta name="theme-color" content="#0b3c49">
+<title>NavXpert</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; color: #14212b; }
-  #karte { position: fixed; inset: 0; }
-  #suche { position: fixed; z-index: 2; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; max-width: 420px; }
-  #feld { width: 100%; font-size: 17px; padding: 14px 16px; color: #fff; background: #00508c; border: 2px solid #fff; border-radius: 10px; box-shadow: 0 3px 12px #0004; }
-  #feld::placeholder { color: #d5e6f5; }
-  #feld:focus { outline: 3px solid #ffc800; }
-  #liste { list-style: none; margin: 6px 0 0; padding: 0; background: #fff; border-radius: 10px; overflow: auto; max-height: 45vh; box-shadow: 0 3px 12px #0003; }
-  #liste button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid #e3e8ec; padding: 11px 16px; }
-  #liste small, #liste p { color: #5b6b78; }
-  #liste small { display: block; }
-  #liste p { margin: 0; padding: 12px 16px; }
-  .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
-  .maplibregl-ctrl-group button { width: 44px; height: 44px; }
-  [hidden] { display: none !important; }
-  #tafel, #ansage { position: fixed; z-index: 3; left: 10px; right: 10px; max-width: 420px; border-radius: 12px; box-shadow: 0 3px 12px #0004; }
-  #tafel { bottom: calc(10px + env(safe-area-inset-bottom)); background: #fff; padding: 12px; max-height: 45vh; overflow: auto; }
-  #ansage { top: calc(10px + env(safe-area-inset-top)); background: #00508c; color: #fff; padding: 14px 16px; font-size: 21px; font-weight: 600; }
-  .reihe { display: flex; gap: 8px; margin-bottom: 8px; }
-  #tafel button { flex: 1; font: inherit; font-size: 16px; padding: 11px; border: 1px solid #c5d0d8; border-radius: 8px; background: #fff; color: #14212b; }
-  #tafel button.an { background: #00508c; border-color: #00508c; color: #fff; }
-  #routen button { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
-  #info { margin: 0 0 8px; }
-  #melden { position: fixed; z-index: 1; left: 10px; bottom: calc(40px + env(safe-area-inset-bottom)); font: inherit; font-size: 18px; font-weight: 600; padding: 14px 20px; background: #ffc800; color: #14212b; border: 2px solid #fff; border-radius: 30px; box-shadow: 0 3px 12px #0004; }
-  #wahlbox { position: fixed; z-index: 4; left: 10px; right: 10px; max-width: 420px; bottom: calc(10px + env(safe-area-inset-bottom)); background: #fff; padding: 12px; border-radius: 12px; box-shadow: 0 3px 16px #0006; }
-  #wahlbox button, .stimme { font: inherit; font-size: 17px; padding: 14px; margin: 0 6px 6px 0; border: 1px solid #c5d0d8; border-radius: 8px; background: #fff; color: #14212b; }
-  #wahlbox button { display: block; width: 100%; }
-  .schild { font-size: 24px; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid #d62828; background: #fff; }
-  .schild.offen { border: 3px dashed #7a8894; }
-  #kurz { position: fixed; z-index: 5; top: 40%; left: 30px; right: 30px; max-width: 380px; background: #14212b; color: #fff; padding: 14px; border-radius: 10px; text-align: center; }
+:root{color-scheme:light dark;--bg:#eef3f4;--karte:#fff;--text:#10232b;--leise:#566d76;--rand:#cfdbde;--kopf:#0b3c49;--gelb:#ffc933;--rot:#c62a2f;--gruen:#127a48}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1b21;--karte:#152a32;--text:#e8f0f2;--leise:#9db2ba;--rand:#2d4751;--rot:#ff7b7f;--gruen:#5fd39a}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 Overpass,system-ui,sans-serif}
+header{background:var(--kopf);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 14px 16px}
+header>*,main{max-width:560px;margin-left:auto;margin-right:auto}
+h1{margin-top:0;margin-bottom:10px;font-size:24px;font-weight:800}
+input,select,button{font:inherit;color:var(--text);background:var(--karte);border:1px solid var(--rand);border-radius:8px;padding:11px;min-width:0}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--gelb)}
+.reihe{display:flex;gap:8px;margin-bottom:8px;align-items:center}.reihe>input,.reihe>select{flex:1}
+.vorschlaege button{display:block;width:100%;text-align:left;margin:-4px 0 4px}
+small{display:block;color:var(--leise)}header label{display:flex;gap:6px;margin-bottom:10px}
+#suchen{width:100%;background:var(--gelb);color:#10232b;border:0;font-weight:800}
+main{padding:12px 12px calc(30px + env(safe-area-inset-bottom))}
+.fahrt{display:block;width:100%;text-align:left;margin-bottom:10px;padding:12px}
+.fahrt.an{border:2px solid var(--gelb)}
+.kopfzeile{display:flex;justify-content:space-between;gap:8px}.kopfzeile b{font-size:21px;font-weight:800}
+.band{display:flex;gap:3px;margin:8px 0}
+.band span{min-width:26px;overflow:hidden;white-space:nowrap;text-align:center;border-radius:5px;font-size:13px;font-weight:600;line-height:24px}
+.band .fuss{background:repeating-linear-gradient(90deg,var(--leise) 0 4px,transparent 4px 8px) center/100% 3px no-repeat}
+#detail{background:var(--karte);border-radius:12px;padding:14px 12px;margin-bottom:10px}
+.punkt{display:grid;grid-template-columns:54px 18px 1fr;gap:8px}
+.punkt i{position:relative;border:0}
+.punkt i:before{content:"";position:absolute;left:6px;top:8px;bottom:-8px;border-left:6px solid var(--f)}
+.punkt.zufuss i:before{left:7px;border-left:4px dotted var(--leise)}
+.punkt i:after{content:"";position:absolute;left:1px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--karte);border:4px solid var(--text);box-sizing:border-box}
+.punkt:last-child i:before{display:none}
+.punkt>div{padding-bottom:14px;overflow-wrap:anywhere}
+.linie{display:inline-block;border-radius:5px;padding:1px 8px;font-weight:800;margin-right:6px}
+.spaet{color:var(--rot);font-weight:600}.puenktlich{color:var(--gruen);font-weight:600}
+summary{color:var(--leise);cursor:pointer;padding:4px 0}
+#karte{height:300px;border-radius:12px;margin-bottom:10px}
+a{color:inherit}
 </style>
 </head>
 <body>
-<div id="karte"></div>
-<div id="suche">
-  <input id="feld" type="search" placeholder="Wohin? Adresse oder Ort" autocomplete="off" aria-label="Adresse oder Ort suchen">
-  <ul id="liste" hidden></ul>
-</div>
-<div id="ansage" hidden></div>
-<button id="melden" hidden>⚠️ Melden</button>
-<div id="wahlbox" hidden></div>
-<div id="kurz" role="status" hidden></div>
-<div id="tafel" hidden>
-  <div id="planung">
-    <div class="reihe" id="arten"><button data-art="auto" class="an">Auto</button><button data-art="bicycle">Rad</button><button data-art="pedestrian">Zu Fuß</button></div>
-    <p id="info"></p>
-    <div id="routen"></div>
-    <div class="reihe"><button id="los" class="an">Start</button><button id="zu">Schließen</button></div>
-  </div>
-  <div id="fahrt" hidden>
-    <p id="rest" style="margin:0 0 8px;font-size:19px"></p>
-    <div class="reihe"><button id="melden2">⚠️ Melden</button><button id="ton">Ton an</button><button id="ende">Beenden</button></div>
-  </div>
-  <small>Route: Valhalla (FOSSGIS), Daten © OpenStreetMap</small>
-</div>
+<header>
+  <h1>NavXpert</h1>
+  <div class="reihe"><input id="von" placeholder="Start: Haltestelle oder Adresse" aria-label="Start" autocomplete="off"><button id="ich" aria-label="Meinen Standort als Start">📍</button></div>
+  <div class="vorschlaege" id="vonListe"></div>
+  <div class="reihe"><input id="nach" placeholder="Ziel: weltweit suchen" aria-label="Ziel" autocomplete="off"><button id="tausch" aria-label="Start und Ziel tauschen">⇅</button></div>
+  <div class="vorschlaege" id="nachListe"></div>
+  <div class="reihe"><select id="modus" aria-label="Zeitwahl"><option value="jetzt">Jetzt</option><option value="ab">Abfahrt um</option><option value="an">Ankunft um</option></select><input id="zeit" type="datetime-local" aria-label="Datum und Uhrzeit (deine Gerätezeit)" hidden></div>
+  <label><input type="checkbox" id="rollstuhl"> Barrierearme Fußwege</label>
+  <div><button id="suchen">Verbindung suchen</button></div>
+</header>
+<main>
+  <p id="info" role="status">Gib Start und Ziel ein und tippe auf einen Vorschlag.</p>
+  <button id="frueher" hidden>Frühere Verbindungen</button>
+  <div id="liste" style="margin:10px 0"></div>
+  <button id="spaeter" hidden>Spätere Verbindungen</button>
+  <div id="detail" hidden></div>
+  <div id="karte" hidden></div>
+  <small><a href="https://transitous.org/sources/" target="_blank">Fahrplandaten: Transitous und Quellen</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a id="kontakt" target="_blank">Kontakt</a></small>
+</main>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const karte = new maplibregl.Map({
-  container: 'karte',
-  style: 'https://tiles.openfreemap.org/styles/liberty',
-  center: [10.45, 51.16], // Mitte Deutschlands
-  zoom: 5.3
-});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const API='https://api.transitous.org/api/', $=id=>document.getElementById(id);
+const orte={von:null,nach:null};
+let seiten={}, lauf=0, karte, marken=[];
 
-// Eigener Standort (Knopf unten rechts)
-const standort = new maplibregl.GeolocateControl({
-  positionOptions: { enableHighAccuracy: true },
-  trackUserLocation: true,
-  showUserHeading: true
-});
-karte.addControl(standort, 'bottom-right');
-let meinOrt = null;
-standort.on('geolocate', p => meinOrt = [p.coords.longitude, p.coords.latitude]);
-standort.on('error', e => alert(e.code === 1
-  ? 'Der Standortzugriff ist blockiert. Bitte erlaube ihn in den Einstellungen und lade die Seite neu.'
-  : 'Der Standort konnte nicht ermittelt werden. Bitte versuche es erneut.'));
+// Kontaktlink (verlangt Transitous): führt auf GitHub Pages zu deinem Repository
+const nutzer=location.hostname.split('.')[0];
+$('kontakt').href=location.hostname.endsWith('github.io')?'https://github.com/'+nutzer+'/'+location.pathname.split('/')[1]+'/issues':location.href;
 
-// Adresssuche mit Photon
-const feld = document.getElementById('feld');
-const liste = document.getElementById('liste');
-let timer, anfrage, nadel;
-
-function hinweis(text) {
-  const p = document.createElement('p');
-  p.textContent = text;
-  liste.replaceChildren(p);
-  liste.hidden = false;
+function el(tag,text,klasse){const e=document.createElement(tag);if(text)e.textContent=text;if(klasse)e.className=klasse;return e}
+async function holen(pfad,werte){
+  const a=await fetch(API+pfad+'?'+new URLSearchParams(werte),{signal:AbortSignal.timeout(30000)});
+  if(!a.ok)throw new Error(a.status);
+  return a.json();
 }
 
-async function suchen(text) {
-  anfrage = new AbortController();
-  const mitte = meinOrt || karte.getCenter().toArray();
-  const url = 'https://photon.komoot.io/api/?limit=6&lang=de&q=' + encodeURIComponent(text)
-    + '&lon=' + mitte[0].toFixed(2) + '&lat=' + mitte[1].toFixed(2)
-    + '&bbox=5.8,47.2,15.1,55.1'; // nur Deutschland (Rechteck)
-  try {
-    const antwort = await fetch(url, { signal: anfrage.signal });
-    if (!antwort.ok) throw new Error(antwort.status);
-    zeigen((await antwort.json()).features);
-  } catch (f) {
-    if (f.name !== 'AbortError') hinweis('Die Suche ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal.');
-  }
-}
-
-function zeigen(treffer) {
-  if (!treffer.length) return hinweis('Nichts gefunden. Prüfe die Schreibweise oder ergänze den Ort.');
-  liste.replaceChildren(...treffer.map(t => {
-    const d = t.properties;
-    const strasse = [d.street, d.housenumber].filter(Boolean).join(' ');
-    const titel = d.name || strasse || d.city || 'Ort';
-    const zusatz = [d.name ? strasse : '', [d.postcode, d.city].filter(Boolean).join(' '), d.state]
-      .filter(x => x && x !== titel).join(', ');
-    const li = document.createElement('li');
-    const knopf = document.createElement('button');
-    const klein = document.createElement('small');
-    klein.textContent = zusatz;
-    knopf.append(titel, klein);
-    knopf.onclick = () => waehlen(t.geometry.coordinates, titel);
-    li.append(knopf);
-    return li;
-  }));
-  liste.hidden = false;
-}
-
-function waehlen(ziel, titel) {
-  feld.value = titel;
-  feld.blur();
-  liste.hidden = true;
-  if (nadel) nadel.remove();
-  nadel = new maplibregl.Marker({ color: '#d62828' }).setLngLat(ziel).addTo(karte);
-  karte.flyTo({ center: ziel, zoom: 15 });
-  zielOrt = ziel;
-  planen();
-}
-
-// Erst suchen, wenn kurz nicht getippt wird (schont den kostenlosen Dienst)
-feld.addEventListener('input', () => {
-  clearTimeout(timer);
-  if (anfrage) anfrage.abort();
-  const text = feld.value.trim();
-  if (text.length < 3) {
-    liste.hidden = true;
-    if (!text) schliessen();
-    return;
-  }
-  timer = setTimeout(() => suchen(text), 500);
-});
-karte.on('click', () => { liste.hidden = true; feld.blur(); });
-
-// ---------- Route und Navigation ----------
-const $ = id => document.getElementById(id);
-let zielOrt, art = 'auto', routen = [], wahl = 0, letzteAnfrage = 0, auftrag = 0;
-let faehrt = false, waechter, punkt, abseits = 0, neuBerechnet = 0, laedt = false, stumm = false, sperre;
-const WARNEN = { auto: [500, 80], bicycle: [150, 35], pedestrian: [60, 15] }; // Meter: Vorwarnung, Ansage
-
-const meter = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * 110540);
-const strecke = m => m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
-const dauer = s => { const min = Math.max(1, Math.round(s / 60)); return min < 60 ? min + ' Min.' : Math.floor(min / 60) + ' Std. ' + (min % 60) + ' Min.'; };
-
-function position() {
-  return new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(
-    p => ja([p.coords.longitude, p.coords.latitude]), nein, { enableHighAccuracy: true, timeout: 15000 }));
-}
-
-// Valhalla liefert die Linie verschlüsselt (Genauigkeit 6 Stellen)
-function entschluesseln(code) {
-  const punkte = []; let i = 0, lat = 0, lon = 0;
-  const zahl = () => { let r = 0, s = 0, b; do { b = code.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
-  while (i < code.length) { lat += zahl(); lon += zahl(); punkte.push([lon / 1e6, lat / 1e6]); }
-  return punkte;
-}
-
-async function holen(start, alternativen) {
-  // Der Testserver erlaubt höchstens 1 Anfrage pro Sekunde
-  const zeit = Math.max(Date.now(), letzteAnfrage + 1100);
-  letzteAnfrage = zeit;
-  await new Promise(r => setTimeout(r, zeit - Date.now()));
-  const frage = {
-    locations: [{ lat: start[1], lon: start[0] }, { lat: zielOrt[1], lon: zielOrt[0] }],
-    costing: art, language: 'de-DE', units: 'kilometers', alternates: alternativen ? 2 : 0
+// ---------- Orte suchen ----------
+for(const id of ['von','nach']){
+  let timer,nr=0;
+  $(id).oninput=()=>{
+    orte[id]=null;clearTimeout(timer);const text=$(id).value.trim(),meine=++nr,box=$(id+'Liste');
+    box.replaceChildren();
+    if(text.length<3)return;
+    timer=setTimeout(async()=>{
+      try{
+        const treffer=await holen('v1/geocode',{text,language:'de'});
+        if(meine!==nr||orte[id])return;
+        box.replaceChildren(...treffer.slice(0,6).map(t=>{
+          const gebiet=[...new Set([(t.areas||[]).find(a=>a.default)?.name,t.country])].filter(Boolean).join(', ');
+          const k=el('button',(t.type==='STOP'?'🚏 ':'📍 ')+t.name);
+          k.append(el('small',gebiet));
+          k.onclick=()=>setzen(id,t.name,t.type==='STOP'?t.id:t.lat+','+t.lon);
+          return k;
+        }));
+        if(!treffer.length)box.replaceChildren(el('small','Nichts gefunden.'));
+      }catch(f){box.replaceChildren(el('small','Suche gerade nicht erreichbar.'))}
+    },450);
   };
-  const antwort = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(frage)));
-  if (!antwort.ok) throw new Error(antwort.status);
-  const daten = await antwort.json();
-  return [daten, ...(daten.alternates || [])].map(d => {
-    const leg = d.trip.legs[0], linie = entschluesseln(leg.shape), weg = [0];
-    for (let i = 1; i < linie.length; i++) weg.push(weg[i - 1] + meter(linie[i - 1], linie[i]));
-    return { linie, weg, zeit: d.trip.summary.time, laenge: d.trip.summary.length * 1000,
-      schritte: leg.maneuvers.map(m => ({ ...m, bei: weg[m.begin_shape_index] })) };
-  });
 }
+function setzen(id,name,wert){orte[id]={name,wert};$(id).value=name;$(id+'Liste').replaceChildren()}
+$('ich').onclick=()=>navigator.geolocation.getCurrentPosition(
+  p=>setzen('von','Mein Standort',p.coords.latitude+','+p.coords.longitude),
+  ()=>$('info').textContent='Standort nicht verfügbar. Erlaube den Zugriff oder tippe den Start ein.');
+$('tausch').onclick=()=>{[orte.von,orte.nach]=[orte.nach,orte.von];[$('von').value,$('nach').value]=[$('nach').value,$('von').value]};
+$('modus').onchange=()=>{
+  $('zeit').hidden=$('modus').value==='jetzt';
+  if(!$('zeit').value)$('zeit').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+};
 
-async function planen() {
-  const nr = ++auftrag;
-  routen = []; zeichnen();
-  $('tafel').hidden = false;
-  $('melden').hidden = true;
-  $('routen').replaceChildren();
-  $('los').disabled = true;
-  $('info').textContent = 'Route wird berechnet …';
-  let start;
-  try { start = meinOrt || await position(); }
-  catch (f) { if (nr === auftrag) $('info').textContent = 'Ohne Standort keine Route. Bitte erlaube den Standortzugriff und wähle das Ziel erneut.'; return; }
-  try {
-    const neu = await holen(start, true);
-    if (nr !== auftrag) return;
-    routen = neu; wahl = 0;
-    $('info').textContent = '';
-    $('los').disabled = false;
-    zeichnen(); auflisten();
-    const rahmen = new maplibregl.LngLatBounds();
-    routen.forEach(r => r.linie.forEach(p => rahmen.extend(p)));
-    karte.fitBounds(rahmen, { padding: { top: 90, left: 40, right: 40, bottom: innerHeight * 0.48 } });
-  } catch (f) {
-    if (nr === auftrag) $('info').textContent = 'Keine Route erhalten. Tippe bitte noch einmal auf Auto, Rad oder Zu Fuß.';
-  }
+// ---------- Darstellung ----------
+function uhr(t,ort){
+  const o={hour:'2-digit',minute:'2-digit'};
+  try{return new Date(t).toLocaleTimeString('de-DE',{...o,timeZone:ort?.tz})}catch(f){return new Date(t).toLocaleTimeString('de-DE',o)}
 }
+const dauer=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' Min.':Math.floor(m/60)+' Std. '+m%60+' Min.'};
+const ortsname=o=>o.name==='START'?orte.von.name:o.name==='END'?orte.nach.name:o.name;
+const art=l=>({WALK:'Fußweg',BUS:'Bus',COACH:'Fernbus',TRAM:'Tram',SUBWAY:'U-Bahn',FERRY:'Fähre',SUBURBAN:'S-Bahn'}[l.mode]||'Zug');
+const bild=l=>({BUS:'🚌',COACH:'🚌',TRAM:'🚊',SUBWAY:'🚇',FERRY:'⛴️'}[l.mode]||'🚆');
+const linienname=l=>l.displayName||l.routeShortName||art(l);
+const farbe=l=>l.routeColor?'#'+l.routeColor.replace('#',''):'#1565a8';
+function schriftfarbe(l){
+  const n=parseInt(farbe(l).slice(1),16);
+  return ((n>>16)*299+(n>>8&255)*587+(n&255)*114)/1000>140?'#10232b':'#fff';
+}
+function schild(e,l){e.style.background=farbe(l);e.style.color=schriftfarbe(l);return e}
 
-function auflisten() {
-  $('routen').replaceChildren(...routen.map((r, i) => {
-    const k = document.createElement('button');
-    k.textContent = (i ? 'Alternative ' + i : 'Empfohlen') + ': ' + dauer(r.zeit) + ', ' + strecke(r.laenge);
-    if (i === wahl) k.className = 'an';
-    k.onclick = () => { wahl = i; zeichnen(); auflisten(); };
+function liste(fahrten,wahl){
+  $('liste').replaceChildren(...fahrten.map((f,i)=>{
+    const k=el('button','',i===wahl?'fahrt an':'fahrt'),kopf=el('div','','kopfzeile'),band=el('div','','band');
+    const erste=f.legs[0],letzte=f.legs[f.legs.length-1];
+    kopf.append(el('b',uhr(f.startTime,erste.from)+' – '+uhr(f.endTime,letzte.to)),el('span',dauer(f.duration)));
+    for(const l of f.legs){
+      const s=l.mode==='WALK'?el('span','','fuss'):schild(el('span',linienname(l)),l);
+      s.style.flex=Math.max(1,l.duration)+' 1 0';band.append(s);
+    }
+    const fahrt=f.legs.filter(l=>l.mode!=='WALK'),zu=f.legs.filter(l=>l.mode==='WALK').reduce((s,l)=>s+l.duration,0);
+    const umstiege=Math.max(0,fahrt.length-1);
+    k.append(kopf,band,el('small',(umstiege===0?'Ohne Umstieg':umstiege+(umstiege===1?' Umstieg':' Umstiege'))+', '+(zu?dauer(zu)+' zu Fuß':'kein Fußweg')));
+    if(fahrt.some(l=>l.cancelled))k.append(el('span','Fahrt fällt aus','spaet'));
+    k.onclick=()=>{liste(fahrten,i);detail(f);$('detail').scrollIntoView({behavior:'smooth'})};
     return k;
   }));
 }
 
-function zeichnen() {
-  const quelle = karte.getSource('routen');
-  const daten = { type: 'FeatureCollection', features: routen.map((r, i) => ({
-    type: 'Feature', properties: { an: i === wahl ? 1 : 0 }, geometry: { type: 'LineString', coordinates: r.linie }
-  })).sort((a, b) => a.properties.an - b.properties.an) };
-  if (quelle) return quelle.setData(daten);
-  if (!routen.length) return;
-  karte.addSource('routen', { type: 'geojson', data: daten });
-  karte.addLayer({ id: 'routen', type: 'line', source: 'routen',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-width': 7, 'line-color': ['case', ['==', ['get', 'an'], 1], '#0a6fd1', '#8a99a6'] } });
+function zeit(ist,soll,ort){
+  const d=el('div');d.append(el('b',uhr(ist,ort)));
+  const min=soll?Math.round((Date.parse(ist)-Date.parse(soll))/60000):0;
+  if(min)d.append(el('small',(min>0?'+':'')+min+' Min.',min>0?'spaet':'puenktlich'));
+  return d;
+}
+function punkt(links,inhalt,l){
+  const z=el('div','','punkt'+(l&&l.mode==='WALK'?' zufuss':''));
+  if(l)z.style.setProperty('--f',farbe(l));
+  const d=el('div');d.append(...inhalt);z.append(links,el('i'),d);return z;
+}
+const gleis=o=>o.track?el('small','Gleis/Steig '+o.track+(o.scheduledTrack&&o.scheduledTrack!==o.track?' (statt '+o.scheduledTrack+')':'')):'';
+const RICHTUNG={DEPART:'Losgehen',CONTINUE:'Geradeaus',LEFT:'Links',RIGHT:'Rechts',SLIGHTLY_LEFT:'Leicht links',SLIGHTLY_RIGHT:'Leicht rechts',HARD_LEFT:'Scharf links',HARD_RIGHT:'Scharf rechts',STAIRS:'Treppe',ELEVATOR:'Aufzug'};
+
+function aufklappen(titel,zeilen){
+  const d=el('details');d.append(el('summary',titel),...zeilen.map(t=>el('small',t)));return d;
 }
 
-function sprechen(text) {
-  if (stumm || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const s = new SpeechSynthesisUtterance(text);
-  s.lang = 'de-DE';
-  speechSynthesis.speak(s);
-}
-
-async function wachHalten() {
-  try { sperre = await navigator.wakeLock.request('screen'); } catch (f) { /* nicht unterstützt */ }
-}
-document.addEventListener('visibilitychange', () => { if (faehrt && !document.hidden) wachHalten(); });
-
-function starten() {
-  faehrt = true; abseits = 0;
-  $('suche').hidden = $('planung').hidden = true;
-  $('fahrt').hidden = $('ansage').hidden = false;
-  $('ansage').textContent = 'Standort wird gesucht …';
-  const r = routen[wahl];
-  routen = [r]; wahl = 0; zeichnen();
-  sprechen('Navigation gestartet. ' + r.schritte[0].instruction); // iPhone braucht den ersten Ton direkt nach dem Tippen
-  wachHalten();
-  waechter = navigator.geolocation.watchPosition(folgen,
-    () => $('ansage').textContent = 'Kein GPS-Signal', { enableHighAccuracy: true, maximumAge: 1000 });
-}
-
-function folgen(p) {
-  const ort = [p.coords.longitude, p.coords.latitude], r = routen[0];
-  meinOrt = ort;
-  warnen(ort);
-  if (!punkt) {
-    const el = document.createElement('div');
-    el.style.cssText = 'width:22px;height:22px;border-radius:50%;background:#0a6fd1;border:4px solid #fff;box-shadow:0 0 6px #0008';
-    punkt = new maplibregl.Marker({ element: el });
-  }
-  punkt.setLngLat(ort).addTo(karte);
-
-  // Nächste Stelle auf der Route finden
-  let abstand = Infinity, gefahren = 0, richtung = karte.getBearing();
-  const kx = 111320 * Math.cos(ort[1] * Math.PI / 180), ky = 110540;
-  for (let i = 1; i < r.linie.length; i++) {
-    const a = r.linie[i - 1], b = r.linie[i];
-    const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, px = (ort[0] - a[0]) * kx, py = (ort[1] - a[1]) * ky;
-    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
-    const d = Math.hypot(px - t * dx, py - t * dy);
-    if (d < abstand) { abstand = d; gefahren = r.weg[i - 1] + t * (r.weg[i] - r.weg[i - 1]); richtung = Math.atan2(dx, dy) * 180 / Math.PI; }
-  }
-  karte.easeTo({ center: ort, zoom: art === 'auto' ? 16 : 17, bearing: richtung, pitch: 45, duration: 800 });
-
-  // Neuberechnung, wenn man mehrmals klar neben der Route ist
-  const genau = p.coords.accuracy;
-  if (genau < 100) abseits = abstand > Math.max(40, genau * 1.5) ? abseits + 1 : 0;
-  if (abseits >= 3) return neuBerechnen(ort);
-
-  const rest = Math.max(0, r.weg[r.weg.length - 1] - gefahren);
-  if (rest < 30 && abstand < 40) {
-    sprechen('Du hast dein Ziel erreicht.');
-    halt();
-    $('ansage').textContent = 'Ziel erreicht';
-    return;
-  }
-  $('rest').textContent = strecke(rest) + ' · ' + dauer(r.zeit * rest / (r.weg[r.weg.length - 1] || 1));
-
-  const s = r.schritte.find(m => m.bei > gefahren + 5) || r.schritte[r.schritte.length - 1];
-  const bis = Math.max(0, s.bei - gefahren), [frueh, jetzt] = WARNEN[art];
-  $('ansage').textContent = 'In ' + strecke(bis) + ': ' + s.instruction;
-  if (bis <= jetzt && !s.gesagt) {
-    s.gesagt = s.vorgewarnt = true;
-    sprechen(s.verbal_pre_transition_instruction || s.instruction);
-  } else if (bis <= frueh && !s.vorgewarnt) {
-    s.vorgewarnt = true;
-    sprechen('In ' + strecke(bis).replace(' km', ' Kilometern').replace(/ m$/, ' Metern') + ': ' + s.instruction);
-  }
-}
-
-async function neuBerechnen(ort) {
-  if (laedt || Date.now() - neuBerechnet < 10000) return;
-  laedt = true; neuBerechnet = Date.now();
-  const nr = auftrag;
-  $('ansage').textContent = 'Route wird neu berechnet …';
-  try {
-    const neu = await holen(ort, false);
-    if (faehrt && nr === auftrag) { routen = neu; abseits = 0; zeichnen(); sprechen('Neue Route.'); }
-  } catch (f) { /* nächster Versuch in 10 Sekunden */ }
-  laedt = false;
-}
-
-// Stoppt die Standortverfolgung, die Anzeige bleibt
-function halt() {
-  faehrt = false;
-  navigator.geolocation.clearWatch(waechter);
-  if (sperre) sperre.release().catch(() => {});
-}
-
-function schliessen() {
-  auftrag++; halt();
-  routen = []; zeichnen();
-  if (nadel) nadel.remove();
-  if (punkt) punkt.remove();
-  $('tafel').hidden = $('ansage').hidden = $('fahrt').hidden = true;
-  $('planung').hidden = $('suche').hidden = false;
-  feld.value = '';
-  $('melden').hidden = !db;
-  karte.easeTo({ bearing: 0, pitch: 0 });
-}
-
-$('arten').onclick = e => {
-  const neu = e.target.dataset.art;
-  if (!neu) return;
-  art = neu;
-  for (const k of $('arten').children) k.className = k === e.target ? 'an' : '';
-  planen();
-};
-$('los').onclick = starten;
-$('zu').onclick = $('ende').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); schliessen(); };
-$('ton').onclick = () => {
-  stumm = !stumm;
-  $('ton').textContent = stumm ? 'Ton aus' : 'Ton an';
-  if (stumm && window.speechSynthesis) speechSynthesis.cancel();
-};
-
-// ---------- Nutzermeldungen (Supabase) ----------
-// HIER deine zwei Werte zwischen die Anführungszeichen einfügen:
-const SUPABASE_URL = 'https://zvwpksxerngmuomkpnql.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_EQigx6OCw2K124KtfzVFkQ_uxAocsVS'; // nur der "publishable" Schlüssel, niemals der "secret"!
-
-const ARTEN = { stau: ['🚗', 'Stau'], unfall: ['💥', 'Unfall'], gefahr: ['⚠️', 'Gefahr'], baustelle: ['🚧', 'Baustelle'], sperrung: ['⛔', 'Sperrung'] };
-const db = SUPABASE_URL && SUPABASE_KEY && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-let meldungen = [], schilder = [], geladen = 0, kurzTimer;
-const gewarnt = new Set();
-
-function kurz(text) {
-  $('kurz').textContent = text;
-  $('kurz').hidden = false;
-  clearTimeout(kurzTimer);
-  kurzTimer = setTimeout(() => $('kurz').hidden = true, 3500);
-}
-
-async function laden(sofort) {
-  if (!db || document.hidden || (!sofort && Date.now() - geladen < 15000)) return;
-  geladen = Date.now();
-  const m = meinOrt || karte.getCenter().toArray();
-  const { data, error } = await db.rpc('meldungen_laden', { p_lat: m[1], p_lon: m[0] });
-  if (error) return;
-  meldungen = data;
-  schilder.forEach(s => s.remove());
-  schilder = data.map(d => {
-    const el = document.createElement('button');
-    el.className = d.sicher ? 'schild' : 'schild offen';
-    el.textContent = ARTEN[d.art][0];
-    el.setAttribute('aria-label', ARTEN[d.art][1]);
-    el.onclick = e => { e.stopPropagation(); details(d); };
-    return new maplibregl.Marker({ element: el }).setLngLat([d.lon, d.lat]).addTo(karte);
-  });
-}
-
-function knopf(text, tun) {
-  const k = document.createElement('button');
-  k.textContent = text;
-  k.onclick = () => { $('wahlbox').hidden = true; if (tun) tun(); };
-  return k;
-}
-
-function kasten(titel, knoepfe) {
-  const p = document.createElement('p');
-  p.textContent = titel;
-  $('wahlbox').replaceChildren(p, ...knoepfe, knopf('Abbrechen'));
-  $('wahlbox').hidden = false;
-}
-
-function details(d) {
-  const titel = ARTEN[d.art][1] + ' (' + (d.sicher ? 'bestätigt' : 'unbestätigt') + '), gemeldet vor ' + dauer(d.minuten * 60)
-    + '. Ja: ' + d.ja + ', Nein: ' + d.nein;
-  kasten(titel, d.eigene ? [] : [
-    knopf('👍 Ist noch da', () => senden('abstimmen', { p_id: d.id, p_ja: true })),
-    knopf('👎 Nicht mehr da', () => senden('abstimmen', { p_id: d.id, p_ja: false }))
-  ]);
-}
-
-// Anonym anmelden erst, wenn man wirklich etwas meldet oder bewertet
-async function senden(funktion, werte) {
-  try {
-    const { data: { session } } = await db.auth.getSession();
-    if (!session) {
-      const { error } = await db.auth.signInAnonymously();
-      if (error) throw error;
+function detail(f){
+  const teile=[];
+  for(const l of f.legs){
+    const inhalt=[el('b',ortsname(l.from)),gleis(l.from)];
+    if(l.mode==='WALK'){
+      inhalt.push(el('div','🚶 '+dauer(l.duration)+' zu Fuß'+(l.distance?', '+Math.round(l.distance)+' m':'')));
+      const wege=(l.steps||[]).filter(s=>s.distance>=5).map(s=>(RICHTUNG[s.relativeDirection]||'Weiter')+(s.streetName?' auf '+s.streetName:'')+', '+Math.round(s.distance)+' m');
+      if(wege.length)inhalt.push(aufklappen('Weg anzeigen',wege));
+    }else{
+      const z=el('div');z.append(schild(el('span',bild(l)+' '+linienname(l),'linie'),l),l.headsign?'Richtung '+l.headsign:'');
+      inhalt.push(z);
+      if(l.cancelled)inhalt.push(el('div','Diese Fahrt fällt aus.','spaet'));
+      if(!l.realTime)inhalt.push(el('small','Nur Fahrplan, keine Echtzeitdaten'));
+      for(const a of l.alerts||[])inhalt.push(el('div','⚠️ '+a.headerText,'spaet'));
+      const halte=l.intermediateStops||[];
+      inhalt.push(halte.length?aufklappen(halte.length+(halte.length===1?' Zwischenhalt, ':' Zwischenhalte, ')+dauer(l.duration),halte.map(h=>uhr(h.arrival||h.departure,h)+'  '+h.name)):el('small','Ohne Zwischenhalt, '+dauer(l.duration)));
     }
-    const { data, error } = await db.rpc(funktion, werte);
-    if (error) throw error;
-    kurz(data);
-    laden(true);
-  } catch (f) {
-    kurz('Nicht gespeichert: ' + f.message);
+    teile.push(punkt(zeit(l.startTime,l.scheduledStartTime,l.from),inhalt,l));
+    // Ankunft des Abschnitts
+    const ende=punkt(zeit(l.endTime,l.scheduledEndTime,l.to),[el('b',ortsname(l.to)),gleis(l.to)]);
+    ende.style.setProperty('--f','var(--rand)');teile.push(ende);
   }
+  $('detail').replaceChildren(...teile);$('detail').hidden=false;
+  zeichnen(f);
 }
 
-async function neueMeldung() {
-  let ort;
-  try { ort = await position(); } // Ort beim Antippen merken, nicht erst bei der Auswahl
-  catch (f) { return kurz('Ohne Standort kann nichts gemeldet werden.'); }
-  kasten('Was ist hier? Dein Standort wird mit der Meldung öffentlich gespeichert. Während der Fahrt nur durch Beifahrer bedienen.',
-    Object.entries(ARTEN).map(([art, [bild, name]]) =>
-      knopf(bild + ' ' + name, () => senden('melden', { p_art: art, p_lat: ort[1], p_lon: ort[0] }))));
+function linienpunkte(g){
+  const f=10**(g.precision||6),c=g.points,p=[];let i=0,lat=0,lon=0;
+  const zahl=()=>{let r=0,s=0,b;do{b=c.charCodeAt(i++)-63;r|=(b&31)<<s;s+=5}while(b>=32);return r&1?~(r>>1):r>>1};
+  while(i<c.length){lat+=zahl();lon+=zahl();p.push([lon/f,lat/f])}
+  return p;
+}
+function zeichnen(f){
+  if(!window.maplibregl)return;
+  const daten={type:'FeatureCollection',features:f.legs.map(l=>({type:'Feature',properties:{f:l.mode==='WALK'?'#66808a':farbe(l)},geometry:{type:'LineString',coordinates:linienpunkte(l.legGeometry)}}))};
+  $('karte').hidden=false;
+  if(!karte){
+    karte=new maplibregl.Map({container:'karte',style:'https://tiles.openfreemap.org/styles/liberty',center:[10,50],zoom:3,cooperativeGestures:true});
+    karte.on('load',()=>{
+      karte.addSource('weg',{type:'geojson',data:karte.daten});
+      karte.addLayer({id:'weg',type:'line',source:'weg',paint:{'line-width':6,'line-color':['get','f']}});
+    });
+  }else karte.resize();
+  karte.daten=daten;karte.getSource('weg')?.setData(daten);
+  const rahmen=new maplibregl.LngLatBounds();
+  daten.features.forEach(a=>a.geometry.coordinates.forEach(p=>rahmen.extend(p)));
+  karte.fitBounds(rahmen,{padding:30,duration:0});
 }
 
-// Meter entlang der Route bis zu einem Punkt (null, wenn er nicht auf der Route liegt)
-function aufRoute(o) {
-  const r = routen[0], kx = 111320 * Math.cos(o[1] * Math.PI / 180), ky = 110540;
-  let beste = 40, wo = null;
-  for (let i = 1; i < r.linie.length; i++) {
-    const a = r.linie[i - 1], b = r.linie[i];
-    const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, px = (o[0] - a[0]) * kx, py = (o[1] - a[1]) * ky;
-    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
-    const d = Math.hypot(px - t * dx, py - t * dy);
-    if (d < beste) { beste = d; wo = r.weg[i - 1] + t * (r.weg[i] - r.weg[i - 1]); }
-  }
-  return wo;
+// ---------- Verbindungen ----------
+async function suchen(seite){
+  if(!orte.von||!orte.nach)return $('info').textContent='Bitte wähle Start und Ziel aus den Vorschlägen.';
+  const nr=++lauf,werte={fromPlace:orte.von.wert,toPlace:orte.nach.wert,detailedTransfers:true,language:'de'};
+  if($('modus').value!=='jetzt'&&$('zeit').value){werte.time=new Date($('zeit').value).toISOString();werte.arriveBy=$('modus').value==='an'}
+  if($('rollstuhl').checked)werte.pedestrianProfile='WHEELCHAIR';
+  if(seite)werte.pageCursor=seite;
+  $('info').textContent='Verbindungen werden gesucht …';
+  $('liste').replaceChildren();$('detail').hidden=$('karte').hidden=$('frueher').hidden=$('spaeter').hidden=true;
+  try{
+    const d=await holen('v5/plan',werte);
+    if(nr!==lauf)return;
+    const fahrten=[...(d.itineraries||[]),...(seite?[]:d.direct||[])].sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
+    seiten=d;
+    $('frueher').hidden=!d.previousPageCursor;$('spaeter').hidden=!d.nextPageCursor;
+    $('info').textContent=fahrten.length?'Zeiten in Ortszeit, soweit bekannt. Angaben ohne Gewähr.':'Keine Verbindung gefunden. Probiere eine andere Zeit. Nicht jede Region hat Fahrplandaten.';
+    liste(fahrten,-1);
+  }catch(f){if(nr===lauf)$('info').textContent='Die Auskunft ist gerade nicht erreichbar. Bitte versuche es noch einmal.'}
 }
-
-function warnen(ort) {
-  laden();
-  const ich = aufRoute(ort);
-  if (ich === null) return;
-  for (const d of meldungen) {
-    if (gewarnt.has(d.id) || meter(ort, [d.lon, d.lat]) > 600) continue;
-    const wo = aufRoute([d.lon, d.lat]);
-    if (wo === null || wo <= ich) continue;
-    gewarnt.add(d.id);
-    const text = 'Achtung, ' + ARTEN[d.art][1] + ' voraus' + (d.sicher ? '.' : ', noch unbestätigt.');
-    kurz(text);
-    sprechen(text);
-  }
-}
-
-if (db) {
-  $('melden').hidden = false;
-  $('melden').onclick = $('melden2').onclick = neueMeldung;
-  karte.on('moveend', () => laden());
-  setInterval(() => laden(), 30000);
-  laden(true);
-} else $('melden2').hidden = true;
+$('suchen').onclick=()=>suchen();
+$('frueher').onclick=()=>suchen(seiten.previousPageCursor);
+$('spaeter').onclick=()=>suchen(seiten.nextPageCursor);
 </script>
- <script src="phase4.js"></script>
- <script src="phase5.js"></script>
 </body>
 </html>
