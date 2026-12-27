@@ -106,7 +106,10 @@ function el(tag,text,klasse){const e=document.createElement(tag);if(text)e.textC
 async function holen(pfad,werte){
   const a=await fetch(API+pfad+'?'+new URLSearchParams(werte),{signal:AbortSignal.timeout(30000)});
   if(!a.ok)throw new Error(a.status);
-  return a.json();
+  const d=await a.json();
+  // Fußwege können nicht ausfallen: falsche Markierung aus den Daten entfernen
+  for(const f of [...(d.itineraries||[]),...(d.direct||[])])for(const l of f.legs)if(l.mode==='WALK')l.cancelled=false;
+  return d;
 }
 
 // ---------- Orte suchen ----------
