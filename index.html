@@ -54,7 +54,7 @@ summary{color:var(--leise);cursor:pointer;padding:4px 0}
 body.navi{padding-bottom:230px}
 .ich{width:20px;height:20px;border-radius:50%;background:#1677ff;border:4px solid #fff;box-shadow:0 0 0 8px #1677ff44}
 .chips{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0}header .chips label{margin:0}
-header summary{color:#cfe2e8;margin-bottom:6px}header select{width:100%}
+header summary{color:#cfe2e8;margin-bottom:6px}#linie{flex:1}#gesperrt button{padding:6px 10px}header select{width:100%}
 .knopf{margin:0 6px 8px 0}
 .zeile{display:flex;gap:6px;margin-bottom:6px}.zeile button:first-child{flex:1;text-align:left}
 .abfahrt{display:flex;gap:8px;align-items:center;background:var(--karte);border-radius:8px;padding:8px;margin-bottom:6px}.abfahrt div{flex:1}
@@ -71,10 +71,12 @@ a{color:inherit}
   <div class="vorschlaege" id="nachListe"></div>
   <div class="reihe"><select id="modus" aria-label="Zeitwahl"><option value="jetzt">Jetzt</option><option value="ab">Abfahrt um</option><option value="an">Ankunft um</option></select><input id="zeit" type="datetime-local" aria-label="Datum und Uhrzeit (deine Gerätezeit)" hidden></div>
   <label><input type="checkbox" id="rollstuhl"> Barrierearme Fußwege</label>
-  <details><summary>Verkehrsmittel und Umstiege</summary>
+  <details><summary id="filterTitel">Verkehrsmittel, Umstiege und Linien</summary>
     <div class="chips" id="mittel"></div>
     <div class="reihe"><select id="umstiege" aria-label="Maximale Umstiege"><option value="">Beliebig viele Umstiege</option><option value="0">Nur direkt</option><option value="1">Höchstens 1 Umstieg</option><option value="2">Höchstens 2 Umstiege</option></select></div>
     <div class="reihe"><select id="puffer" aria-label="Zusätzliche Umstiegszeit"><option value="0">Normale Umstiegszeit</option><option value="3">3 Min. mehr zum Umsteigen</option><option value="8">8 Min. mehr zum Umsteigen</option></select></div>
+    <div class="reihe"><input id="linie" placeholder="Linie ausschließen, z. B. M10" aria-label="Linie ausschließen" autocomplete="off"><button id="linieSperren">Ausschließen</button></div>
+    <div class="chips" id="gesperrt"></div>
   </details>
   <div><button id="suchen">Verbindung suchen</button></div>
 </header>
@@ -158,7 +160,60 @@ function optionen(werte){
   if($('umstiege').value)werte.maxTransfers=$('umstiege').value;
   if($('puffer').value!=='0')werte.additionalTransferTime=$('puffer').value;
   if($('rollstuhl').checked)werte.pedestrianProfile='WHEELCHAIR';
+  // Bei gesperrten Linien mehr Vorschläge holen, damit nach dem Aussortieren genug übrig bleibt
+  if(gesperrt.length)werte.numItineraries=12;
   return werte;
+}
+
+// ---------- Ausgeschlossene Linien (nur auf diesem Gerät) ----------
+let gesperrt=[];
+try{const g=JSON.parse(localStorage.getItem('navx-gesperrt'));if(Array.isArray(g))gesperrt=g}catch(f){}
+// "S 7", "s7" und "Bus 100"/"100" sollen jeweils als dieselbe Linie gelten
+const kurz=t=>String(t||'').toLowerCase().replace(/^\s*(bus|tram|linie)\s+/,'').replace(/\s+/g,'');
+// a = Betreiber; leer bei Eingabe von Hand, dann gilt die Sperre für alle Betreiber
+const passt=(g,l)=>(!g.a||g.a===l.agencyId)&&[l.displayName,l.routeShortName].some(x=>x&&kurz(x)===kurz(g.n));
+const linieGesperrt=l=>l.mode!=='WALK'&&gesperrt.some(g=>passt(g,l));
+function gesperrtZeigen(){
+  $('gesperrt').replaceChildren(...gesperrt.map((g,i)=>{
+    const b=el('button',g.n+' ✕');b.setAttribute('aria-label','Linie '+g.n+' wieder zulassen');
+    b.onclick=()=>{gesperrt.splice(i,1);gesperrtGeaendert()};
+    return b;
+  }));
+  const n=gesperrt.length;
+  $('filterTitel').textContent='Verkehrsmittel, Umstiege und Linien'+(n?' ('+gesperrt.map(g=>g.n).join(', ')+' ausgeschlossen)':'');
+}
+function sperren(name,betreiber=''){
+  const n=name.trim();
+  if(!n||gesperrt.some(g=>kurz(g.n)===kurz(n)&&(!g.a||g.a===betreiber)))return;
+  gesperrt.push({n,a:betreiber});gesperrtGeaendert();
+}
+function gesperrtGeaendert(){
+  try{localStorage.setItem('navx-gesperrt',JSON.stringify(gesperrt))}catch(f){}
+  gesperrtZeigen();
+  if(nav){
+    // Die Fahrt, in der man gerade sitzt, zählt nicht mehr
+    if(nav.f.legs.slice(nav.i+(nav.drin?1:0)).some(linieGesperrt))neu('Eine Linie auf deiner Route ist ausgeschlossen.',true);
+    detail(nav.f,true);
+  }else if(lauf&&orte.von&&orte.nach)suchen();
+}
+$('linieSperren').onclick=()=>{sperren($('linie').value);$('linie').value=''};
+$('linie').onkeydown=e=>{if(e.key==='Enter')$('linieSperren').click()};
+
+// Verbindungen laden und gesperrte Linien aussortieren. Bleibt nichts übrig, weiterblättern (höchstens 3 Abrufe)
+async function planen(werte,rueckwaerts){
+  let d=await holen('v5/plan',werte);
+  const erste=d;
+  let vor=d.previousPageCursor,nach=d.nextPageCursor,weg=0;
+  const filtern=x=>{const alle=x.itineraries||[],gut=alle.filter(f=>!f.legs.some(linieGesperrt));weg+=alle.length-gut.length;return gut};
+  let gut=filtern(d);
+  for(let i=0;i<2&&!gut.length&&weg;i++){
+    const seite=rueckwaerts?vor:nach;
+    if(!seite)break;
+    d=await holen('v5/plan',{...werte,pageCursor:seite});
+    if(rueckwaerts)vor=d.previousPageCursor;else nach=d.nextPageCursor;
+    gut=filtern(d);
+  }
+  return {itineraries:gut,direct:erste.direct||[],previousPageCursor:vor,nextPageCursor:nach,weg};
 }
 
 // ---------- Gemerkte Verbindungen (nur auf diesem Gerät) ----------
@@ -302,6 +357,8 @@ function detail(f,ruhig){
     }else{
       const z=el('div');z.append(schild(el('span',bild(l)+' '+linienname(l),'linie'),l),l.headsign?'Richtung '+l.headsign:'');
       inhalt.push(z,meldBlock(linienZiel(l),'Linie '+linienname(l)));
+      if(linieGesperrt(l))inhalt.push(el('small','Linie '+linienname(l)+' ist ausgeschlossen.','spaet'));
+      else{const s=el('button','🚫 Linie '+linienname(l)+' ausschließen','knopf');s.onclick=()=>sperren(linienname(l),l.agencyId);inhalt.push(s)}
       if(l.cancelled)inhalt.push(el('div','✕ Diese Fahrt fällt aus.','banner'));
       if(!l.realTime)inhalt.push(el('small','Nur Fahrplan, keine Echtzeitdaten'));
       for(const a of l.alerts||[])inhalt.push(el('div','⚠️ '+a.headerText,'spaet'));
@@ -350,17 +407,19 @@ async function suchen(seite){
   if($('modus').value!=='jetzt'&&$('zeit').value){werte.time=new Date($('zeit').value).toISOString();werte.arriveBy=$('modus').value==='an'}
   if(![...$('mittel').querySelectorAll('input')].some(c=>c.checked))return $('info').textContent='Wähle mindestens ein Verkehrsmittel.';
   optionen(werte);merken();$('tafel').replaceChildren();
+  const rueckwaerts=seite?seite===seiten.previousPageCursor:!!werte.arriveBy;
   if(seite)werte.pageCursor=seite;
   $('info').textContent='Verbindungen werden gesucht …';
   $('liste').replaceChildren();$('detail').hidden=$('karte').hidden=$('frueher').hidden=$('spaeter').hidden=true;
   try{
-    const d=await holen('v5/plan',werte);
+    const d=await planen(werte,rueckwaerts);
     if(nr!==lauf)return;
     const fahrten=[...(d.itineraries||[]),...(seite?[]:d.direct||[])].sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
     for(const f of fahrten)benennen(f.legs,orte.von.name,orte.nach.name);
     seiten=d;
     $('frueher').hidden=!d.previousPageCursor;$('spaeter').hidden=!d.nextPageCursor;
-    $('info').textContent=fahrten.length?'Zeiten in Ortszeit, soweit bekannt. Angaben ohne Gewähr.':'Keine Verbindung gefunden. Probiere eine andere Zeit. Nicht jede Region hat Fahrplandaten.';
+    $('info').textContent=(fahrten.length?'Zeiten in Ortszeit, soweit bekannt. Angaben ohne Gewähr.':d.weg?'Keine Verbindung ohne die ausgeschlossenen Linien gefunden. Probiere eine andere Zeit oder lass eine Linie wieder zu.':'Keine Verbindung gefunden. Probiere eine andere Zeit. Nicht jede Region hat Fahrplandaten.')
+      +(d.weg?' '+d.weg+(d.weg===1?' Verbindung':' Verbindungen')+' mit ausgeschlossenen Linien ausgeblendet.':'');
     liste(fahrten,-1);
   }catch(f){if(nr===lauf)$('info').textContent='Die Auskunft ist gerade nicht erreichbar. Bitte versuche es noch einmal.'}
 }
@@ -495,7 +554,7 @@ async function neu(grund,sofort){
   if(drin)werte.time=l.endTime;
   optionen(werte);
   try{
-    const d=await holen('v5/plan',werte);
+    const d=await planen(werte);
     if(nav!==n)return;
     const beste=[...(d.itineraries||[]),...(d.direct||[])]
       .filter(x=>!x.legs.some(y=>y.cancelled||(!drin&&y.tripId&&y.tripId===l.tripId)))
@@ -517,7 +576,7 @@ $('navTon').onclick=()=>{ton=!ton;$('navTon').textContent=ton?'🔊 Ton an':'�
 $('navEnde').onclick=()=>{stoppen();$('detail').hidden=true};
 $('frueher').onclick=()=>suchen(seiten.previousPageCursor);
 $('spaeter').onclick=()=>suchen(seiten.nextPageCursor);
-gemerkt();ausLink();
+gesperrtZeigen();gemerkt();ausLink();
 </script>
 </body>
 </html>
